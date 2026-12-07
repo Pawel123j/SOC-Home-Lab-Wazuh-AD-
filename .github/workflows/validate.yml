@@ -11,6 +11,8 @@ name: Walidacja detekcji
 # sprawdza, że reguła faktycznie strzeli na zdarzeniu, a próbka neutralna nie.
 # Czego ta bramka NIE robi: nie ma agenta Windows, Sysmona, AD, Indexera ani
 # Dashboardu i nie sprawdza reguł korelacyjnych — patrz HUMAN_ACTION_REQUIRED.md.
+# Job "detection-flow" dokłada Indexer i Dashboard: jedno zdarzenie kontrolne
+# musi dojść do API Dashboardu, a próbka neutralna nie może dać alertu.
 
 on:
   push:
@@ -163,3 +165,43 @@ jobs:
       - name: Usunięcie managera
         if: always()
         run: docker rm -f wazuh-fixtures
+
+  detection-flow:
+    name: Przebieg manager → Indexer → Dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Certyfikaty i losowe hasła powstają w $RUNNER_TEMP przy każdym przebiegu;
+      # porty tylko na 127.0.0.1. Brak agenta Windows — patrz
+      # docs/04-detection-results.md, „Przebieg agent → manager → dashboard".
+      - name: Manager, Indexer i Dashboard Wazuh 4.7.5
+        run: scripts/start_wazuh_full_stack.sh "$RUNNER_TEMP/flow"
+
+      - name: Zdarzenie kontrolne i neutralne do odczytu przez Dashboard
+        run: >-
+          python3 scripts/run_detection_flow.py --flow-dir "$RUNNER_TEMP/flow"
+          --output "$RUNNER_TEMP/detection-flow.json"
+
+      - name: Dowód przebiegu (bez haseł)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: detection-flow-evidence
+          path: ${{ runner.temp }}/detection-flow.json
+          if-no-files-found: ignore
+
+      - name: Logi stosu przy błędzie
+        if: failure()
+        run: docker compose -p soc-detection-flow --env-file "$RUNNER_TEMP/flow/flow.env" -f infrastructure/docker/full-stack/docker-compose.yml logs --tail 100 || true
+
+      - name: Usunięcie stosu
+        if: always()
+        run: docker compose -p soc-detection-flow --env-file "$RUNNER_TEMP/flow/flow.env" -f infrastructure/docker/full-stack/docker-compose.yml down -v || true

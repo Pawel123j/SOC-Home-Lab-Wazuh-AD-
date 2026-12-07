@@ -51,3 +51,4 @@ wazuh-passwords.txt
 # Screenshots (jeśli będziesz dodawał z prawdziwego labu)
 # Usuń tę linię gdy chcesz wrzucać screenshoty do docs/screenshots/
 # docs/screenshots/
+.detection-flow/

@@ -1,0 +1,74 @@
+{
+  "scope": "Real Wazuh 4.7.5 manager, Indexer and Dashboard in local containers; synthetic Sysmon events sent in Windows agent format to the analysisd queue. No Windows agent, Sysmon or AD: that attempt is pending lab access.",
+  "run_at_utc": "2026-12-07T21:06:33.000Z",
+  "versions": {
+    "manager": "v4.7.5",
+    "indexer_image": "wazuh/wazuh-indexer:4.7.5",
+    "dashboard_image": "wazuh/wazuh-dashboard:4.7.5",
+    "dashboard_opensearch": "2.8.0"
+  },
+  "seconds_from_send_to_dashboard": 8.5,
+  "control": {
+    "command_line": "powershell.exe -NoProfile -EncodedCommand RwBlAHQALQBEAGEAdABlADsAIABHAGUAdAAtAFMAZQByAHYAaQBjAGUAIAAtAE4AYQBtAGUAIABXAGkAbgBSAE0ALAAgAFMAeQBzAG0AbwBuADYANAAsACAAVwBhAHoAdQBoAFMAdgBjACAAfAAgAFMAZQBsAGUAYwB0AC0ATwBiAGoAZQBjAHQAIABOAGEAbQBlACwAIABTAHQAYQB0AHUAcwA7ACAARwBlAHQALQBMAG8AYwBhAGwARwByAG8AdQBwAE0AZQBtAGIAZQByACAALQBHAHIAbwB1AHAAIABBAGQAbQBpAG4AaQBzAHQAcgBhAHQAbwByAHMA",
+    "script": "Get-Date; Get-Service -Name WinRM, Sysmon64, WazuhSvc | Select-Object Name, Status; Get-LocalGroupMember -Group Administrators",
+    "event_record_id": "17966775937065770000",
+    "decoder": "windows_eventchannel",
+    "alert": {
+      "index": "wazuh-alerts-4.x-2026.12.07",
+      "doc_id": "-IZUUqIBWAPgFDMrfg2t",
+      "agent": {
+        "name": "wazuh.manager",
+        "id": "000"
+      },
+      "data": {
+        "win": {
+          "eventdata": {
+            "user": "SOCLAB\\\\lab-admin"
+          },
+          "system": {
+            "eventRecordID": "17966775937065770000",
+            "computer": "ws01.soclab.local"
+          }
+        }
+      },
+      "rule": {
+        "level": 11,
+        "description": "Suspicious PowerShell with long EncodedCommand: possible payload obfuscation",
+        "mitre": {
+          "id": [
+            "T1059.001",
+            "T1027"
+          ]
+        },
+        "id": "100212"
+      },
+      "decoder": {
+        "name": "windows_eventchannel"
+      },
+      "id": "1796677594.814423",
+      "timestamp": "2026-12-07T21:06:34.028+0000"
+    },
+    "dashboard_doc_ids": [
+      "-IZUUqIBWAPgFDMrfg2t"
+    ]
+  },
+  "neutral": {
+    "command_line": "powershell.exe -NoProfile -Command Get-Date",
+    "event_record_id": "17966775937065770001",
+    "decoder": "windows_eventchannel",
+    "alert": null,
+    "indexer_docs": 0
+  },
+  "checks": {
+    "control: decoded by windows_eventchannel": true,
+    "control: alert 100212 in alerts.json": true,
+    "control: exactly one alert document in Indexer": true,
+    "control: Indexer document is the same alert": true,
+    "control: Dashboard API returns the same document": true,
+    "neutral: decoded by windows_eventchannel": true,
+    "neutral: no alert in alerts.json": true,
+    "neutral: no alert document in Indexer or Dashboard": true
+  },
+  "passed": true,
+  "windows_agent": "pending: needs the VirtualBox lab (scripts/windows/Invoke-DetectionFlowControl.ps1)"
+}
