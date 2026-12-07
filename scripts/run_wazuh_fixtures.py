@@ -150,7 +150,16 @@ def _record_id(entry):
 
 
 def run_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.0):
-    """Send events like a Windows agent; return (alert rule id or None, decoder) per event.
+    """Send events like a Windows agent; return (alert rule id or None, decoder) per event."""
+    return [(alert["rule"]["id"] if alert else None, decoder) for _, alert, decoder
+            in send_eventchannel(container, events, expect_alert, timeout, grace)]
+
+
+def send_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.0):
+    """Send events like a Windows agent; return (eventRecordID tag, alert or None, decoder).
+
+    Each event gets a unique eventRecordID tag, so its archives.json line, its
+    alert and its Indexer document can be found again.
 
     Waits until every event has its archives.json line and every index in
     expect_alert has an alert (or the timeout passes), then ``grace`` seconds
@@ -181,7 +190,7 @@ def run_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.0
                 decoders[_record_id(entry)] = entry.get("decoder", {}).get("name")
         for entry in _entries_after(container, ALERTS, start[ALERTS]):
             if _record_id(entry) in wanted:
-                alerts[_record_id(entry)] = entry["rule"]["id"]
+                alerts[_record_id(entry)] = entry
         if len(decoders) == len(wanted) and alert_tags <= alerts.keys():
             break
         if time.monotonic() > deadline:
@@ -193,12 +202,12 @@ def run_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.0
     time.sleep(grace)
     for entry in _entries_after(container, ALERTS, start[ALERTS]):
         if _record_id(entry) in wanted:
-            alerts[_record_id(entry)] = entry["rule"]["id"]
+            alerts[_record_id(entry)] = entry
     other = sorted({name for name in decoders.values() if name != "windows_eventchannel"}, key=str)
     if other:
         raise RuntimeError(f"events were decoded as {other}, not windows_eventchannel; "
                            "the Windows rules were not evaluated")
-    return [(alerts.get(tag), decoders[tag]) for tag in tags]
+    return [(tag, alerts.get(tag), decoders[tag]) for tag in tags]
 
 
 def main():

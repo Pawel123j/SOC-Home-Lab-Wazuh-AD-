@@ -1,0 +1,82 @@
+# =============================================================================
+# SOC Home Lab — przebieg manager → Indexer → Dashboard (Wazuh 4.7.5)
+# =============================================================================
+# Uruchamiaj przez scripts/start_wazuh_full_stack.sh, a nie bezpośrednio:
+# skrypt generuje certyfikaty, losowe hasła i hashe użytkowników Indexera
+# do katalogu roboczego poza repozytorium (FLOW_DIR, domyślnie
+# .detection-flow/, ignorowany przez git). W tym pliku nie ma żadnego hasła.
+#
+# Konfiguracja pochodzi z wazuh/wazuh-docker v4.7.5 (single-node, GPLv2).
+# Różnice: porty tylko na 127.0.0.1, archives.json włączone (dowód, że zdarzenie
+# zostało ocenione), reguły z repozytorium jako local_rules.xml, hasła ze
+# zmiennych środowiskowych.
+#
+# CZEGO TO NIE ROBI: nie ma agenta Windows, Sysmona ani AD. Zdarzenia trafiają
+# do managera w formacie agenta Windows przez kolejkę analysisd — patrz
+# docs/04-detection-results.md, sekcja „Przebieg agent → manager → dashboard".
+# =============================================================================
+
+name: soc-detection-flow
+
+services:
+  wazuh.manager:
+    image: wazuh/wazuh-manager:4.7.5
+    hostname: wazuh.manager
+    ports:
+      - "127.0.0.1:1514:1514"
+      - "127.0.0.1:1515:1515"
+      - "127.0.0.1:55000:55000"
+    environment:
+      INDEXER_URL: https://wazuh.indexer:9200
+      INDEXER_USERNAME: admin
+      INDEXER_PASSWORD: ${INDEXER_PASSWORD:?run scripts/start_wazuh_full_stack.sh}
+      FILEBEAT_SSL_VERIFICATION_MODE: full
+      SSL_CERTIFICATE_AUTHORITIES: /etc/ssl/root-ca.pem
+      SSL_CERTIFICATE: /etc/ssl/filebeat.pem
+      SSL_KEY: /etc/ssl/filebeat.key
+      API_USERNAME: wazuh-wui
+      API_PASSWORD: ${WAZUH_API_PASSWORD:?run scripts/start_wazuh_full_stack.sh}
+    volumes:
+      - ${FLOW_DIR:?run scripts/start_wazuh_full_stack.sh}/certs/root-ca-manager.pem:/etc/ssl/root-ca.pem:ro
+      - ${FLOW_DIR}/certs/wazuh.manager.pem:/etc/ssl/filebeat.pem:ro
+      - ${FLOW_DIR}/certs/wazuh.manager-key.pem:/etc/ssl/filebeat.key:ro
+      - ./wazuh_manager.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      - ../../../detection-rules/custom-wazuh-rules.xml:/wazuh-config-mount/etc/rules/local_rules.xml:ro
+
+  wazuh.indexer:
+    image: wazuh/wazuh-indexer:4.7.5
+    hostname: wazuh.indexer
+    ports:
+      - "127.0.0.1:9200:9200"
+    environment:
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+    volumes:
+      - ${FLOW_DIR}/certs/root-ca.pem:/usr/share/wazuh-indexer/certs/root-ca.pem:ro
+      - ${FLOW_DIR}/certs/wazuh.indexer-key.pem:/usr/share/wazuh-indexer/certs/wazuh.indexer.key:ro
+      - ${FLOW_DIR}/certs/wazuh.indexer.pem:/usr/share/wazuh-indexer/certs/wazuh.indexer.pem:ro
+      - ${FLOW_DIR}/certs/admin.pem:/usr/share/wazuh-indexer/certs/admin.pem:ro
+      - ${FLOW_DIR}/certs/admin-key.pem:/usr/share/wazuh-indexer/certs/admin-key.pem:ro
+      - ./wazuh.indexer.yml:/usr/share/wazuh-indexer/opensearch.yml:ro
+      - ${FLOW_DIR}/internal_users.yml:/usr/share/wazuh-indexer/opensearch-security/internal_users.yml:ro
+
+  wazuh.dashboard:
+    image: wazuh/wazuh-dashboard:4.7.5
+    hostname: wazuh.dashboard
+    ports:
+      - "127.0.0.1:5601:5601"
+    environment:
+      INDEXER_USERNAME: admin
+      INDEXER_PASSWORD: ${INDEXER_PASSWORD}
+      WAZUH_API_URL: https://wazuh.manager
+      DASHBOARD_USERNAME: kibanaserver
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?run scripts/start_wazuh_full_stack.sh}
+      API_USERNAME: wazuh-wui
+      API_PASSWORD: ${WAZUH_API_PASSWORD}
+    volumes:
+      - ${FLOW_DIR}/certs/wazuh.dashboard.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard.pem:ro
+      - ${FLOW_DIR}/certs/wazuh.dashboard-key.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem:ro
+      - ${FLOW_DIR}/certs/root-ca.pem:/usr/share/wazuh-dashboard/certs/root-ca.pem:ro
+      - ./opensearch_dashboards.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
+    depends_on:
+      - wazuh.indexer
+      - wazuh.manager

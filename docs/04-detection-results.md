@@ -210,6 +210,69 @@ reguły.
 
 ---
 
+## Przebieg agent → manager → dashboard
+
+Kontrolna próba całej ścieżki alertu na jednym zdarzeniu administracyjnym
+i jednej próbce neutralnej. Oba zdarzenia to syntetyczny Sysmon EID 1
+(utworzenie procesu) konta testowego `SOCLAB\lab-admin` na `ws01.soclab.local`:
+
+| Próbka | Linia poleceń | Oczekiwany wynik |
+|---|---|---|
+| kontrolna (administracyjna) | `powershell.exe -NoProfile -EncodedCommand <base64>`; skrypt tylko odczytuje datę, stan usług WinRM/Sysmon64/WazuhSvc i członków grupy Administrators, base64 ma 336 znaków | alert `100212`, level 11 |
+| neutralna | `powershell.exe -NoProfile -Command Get-Date` | brak alertu |
+
+### Wynik zaobserwowany (7 grudnia 2026, kontenery, bez agenta Windows)
+
+Uruchomienie: `scripts/start_wazuh_full_stack.sh`, potem
+`python3 scripts/run_detection_flow.py --output <plik>`; to samo robi job CI
+„Przebieg manager → Indexer → Dashboard" przy każdym pushu. Stos: Wazuh manager
+4.7.5, Wazuh Indexer 4.7.5, Wazuh Dashboard 4.7.5 (OpenSearch Dashboards 2.8.0).
+
+| Etap | Kontrolna | Neutralna |
+|---|---|---|
+| dekoder w `archives.json` | `windows_eventchannel` | `windows_eventchannel` |
+| `alerts.json` na managerze | `100212`, level 11, T1059.001 + T1027 | brak alertu |
+| dokument w Indexerze (`wazuh-alerts-4.x-*`) | 1 dokument, to samo `id` alertu | 0 dokumentów |
+| odczyt przez API Dashboardu | ten sam dokument | 0 dokumentów |
+| czas od wysłania do odczytu w Dashboardzie | 8,5 s | — |
+
+Zanonimizowany dowód (bez haseł; nazwy hostów i konta są laboratoryjne):
+[`docs/evidence/detection-flow-2026-12-07.json`](evidence/detection-flow-2026-12-07.json).
+Plik zawiera m.in. identyfikator alertu, indeks i `_id` dokumentu oraz
+identyfikatory dokumentów zwrócone przez Dashboard.
+
+**Ograniczenie:** zdarzenia trafiają do managera w formacie agenta Windows przez
+kolejkę `analysisd`, a nie od agenta. Dlatego alert ma `agent.id` `000`
+(manager), a nie `ws01`. Etap „agent Windows + Sysmon → manager” jest
+**oczekujący na dostęp do labu** (VirtualBox, ~32 GiB RAM).
+
+### Próba z agentem Windows (oczekuje na lab)
+
+1. Na `ws01`, jako administrator labu:
+   `powershell -File scripts\windows\Invoke-DetectionFlowControl.ps1`.
+   Skrypt wysyła te same dwie linie poleceń co próba w CI (test
+   `tests/test_detection_flow.py` pilnuje, że skrypt kontrolny jest identyczny).
+2. Na managerze, od czasu `start_utc` wypisanego przez skrypt:
+
+   ```bash
+   sudo jq -c 'select(.agent.name=="ws01" and (.data.win.eventdata.commandLine // "" | test("NoProfile")))
+       | {timestamp, id, rule: .rule.id, level: .rule.level, cmd: .data.win.eventdata.commandLine}' \
+       /var/ossec/logs/alerts/alerts.json
+   ```
+
+   Oczekiwane: jeden alert `100212` dla linii z `-EncodedCommand`, brak alertu
+   dla `-Command Get-Date`.
+3. W Dashboardzie (Security events, filtr `rule.id: 100212` i `agent.name: ws01`)
+   zrób zrzut zgodnie z [docs/screenshots/wazuh/README.md](screenshots/wazuh/README.md).
+4. Dopisz tu wiersz z datą, wersją agenta, `id` alertu i wynikiem obu próbek.
+   Brak alertu zapisz jako wynik, nie wpisuj oczekiwanego ID.
+
+| Data | Agent | Kontrolna (alert) | Neutralna | Dowód |
+|---|---|---|---|---|
+| — | `ws01`, agent Windows + Sysmon | oczekuje na lab | oczekuje na lab | — |
+
+---
+
 ## Jak zmierzyć to u siebie
 
 Żeby zamienić ten dokument w zapis rzeczywistych wyników:

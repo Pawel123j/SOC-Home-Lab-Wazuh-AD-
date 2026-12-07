@@ -44,19 +44,17 @@ Na hoście z VirtualBox, Vagrant i około 32 GiB RAM:
    Ansible.
 2. W Windows sprawdź, że Sysmon, agent Wazuh i kanał
    `Microsoft-Windows-Sysmon/Operational` są aktywne.
-3. Wygeneruj **benign** zdarzenie procesu PowerShell, aby sprawdzić regułę
-   100212 bez wykonywania pobierania ani modyfikacji systemu:
-
-   ```powershell
-   $command = 'Get-Date'
-   $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-   & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
-       -NoProfile -EncodedCommand $encoded
-   ```
-
-4. Zapisz surowe zdarzenie po stronie Windows oraz alert z Dashboardu; sprawdź
-   ID reguły, agenta i timestamp. Potem uruchom zwykłe `powershell.exe -NoProfile
-   -Command Get-Date` jako próbkę negatywną.
+3. Uruchom `scripts\windows\Invoke-DetectionFlowControl.ps1` jako
+   administrator labu. Wysyła kontrolne, tylko odczytujące polecenie przez
+   `-EncodedCommand` (336 znaków base64, więc reguła 100212 może strzelić),
+   a potem próbkę neutralną `powershell.exe -NoProfile -Command Get-Date`.
+   Wcześniej ten krok podawał zakodowane samo `Get-Date`: to 24 znaki base64,
+   poniżej progu 200, więc 100212 nie mogła na nim strzelić.
+4. Zapisz alert z `alerts.json` i z Dashboardu; sprawdź ID reguły, agenta
+   i timestamp. Zapytanie i tabela wyniku są w
+   [docs/04-detection-results.md](docs/04-detection-results.md#przebieg-agent--manager--dashboard).
+   Ta sama para zdarzeń przechodzi już manager → Indexer → Dashboard w CI;
+   brakuje tylko etapu agenta Windows.
 5. Zapisz wynik pozytywny i negatywny wraz z wersją managera, konfiguracją
    dekodera i reguły. Powtórz osobno dla każdej reguły, zanim zadeklarujesz
    pokrycie scenariuszy. Reguły korelacyjne wymagają odpowiedniej sekwencji i
