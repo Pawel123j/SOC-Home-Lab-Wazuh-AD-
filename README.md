@@ -5,7 +5,7 @@
 [![Wazuh](https://img.shields.io/badge/SIEM-Wazuh%204.7-blue)](https://wazuh.com/)
 [![MITRE](https://img.shields.io/badge/Framework-MITRE%20ATT%26CK-red)](https://attack.mitre.org/)
 [![Lab](https://img.shields.io/badge/Type-Home%20Lab-green)](#)
-[![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/license-All%20rights%20reserved-red.svg)](LICENSE)
 [![Walidacja detekcji](https://github.com/Pawel123j/SOC-Home-Lab-Wazuh-AD-/actions/workflows/validate.yml/badge.svg)](https://github.com/Pawel123j/SOC-Home-Lab-Wazuh-AD-/actions/workflows/validate.yml)
 
 ---
@@ -244,7 +244,7 @@ These are the gaps between a home lab and a real production SOC — items I woul
 
 Built as a portfolio project for a junior SOC Analyst role. Feedback and PRs are welcome.
 
-**Licence:** MIT — feel free to fork, adapt, and use any part of this for your own learning.
+**Licence:** All rights reserved. © 2026 Paweł Jankowicz. No use, copying, modification or distribution without written permission. See [LICENSE](LICENSE).
 
 ## Weryfikacja środowiska — 2026-10-17
 
