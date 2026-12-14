@@ -29,6 +29,7 @@ scripts/windows/Invoke-DetectionFlowControl.ps1.
 import argparse
 import base64
 import json
+import re
 import subprocess
 import sys
 import time
@@ -87,17 +88,23 @@ def load_env(flow_dir):
 
 def https(flow_dir, password, host, port, path, body=None, headers=()):
     """curl with the stack's CA; the certificates name the compose hosts."""
-    command = ["curl", "-sS", "--fail-with-body", "--noproxy", "*",
-               "--cacert", str(flow_dir / "certs/root-ca.pem"), "-u", f"admin:{password}",
+    if (host, port) not in {("wazuh.indexer", 9200), ("wazuh.dashboard", 5601)}:
+        raise ValueError("Unexpected lab service")
+    # Only the generated alphabet is valid in the single-line curl config.
+    if not re.fullmatch(r"[a-zA-Z0-9._-]+", password):
+        raise ValueError("Invalid lab credential format")
+    command = ["curl", "-q", "--config", "-", "-sS", "--fail", "--noproxy", "*",
+               "--cacert", str(flow_dir / "certs/root-ca.pem"), "--globoff",
                "--resolve", f"{host}:{port}:127.0.0.1", "-H", "Content-Type: application/json"]
     for header in headers:
         command += ["-H", header]
     if body is not None:
         command += ["-X", "POST", "--data-binary", json.dumps(body)]
     result = subprocess.run(command + [f"https://{host}:{port}{path}"],
+                            input=f'user = "admin:{password}"\n',
                             capture_output=True, text=True, timeout=60)
     if result.returncode:
-        raise RuntimeError(f"{host}{path.split('?')[0]}: {result.stderr.strip()} {result.stdout[:300]}")
+        raise RuntimeError(f"HTTPS request to {host} failed (curl exit {result.returncode})")
     return json.loads(result.stdout)
 
 

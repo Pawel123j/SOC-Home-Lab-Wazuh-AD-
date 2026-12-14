@@ -9,10 +9,23 @@
 # are sent to this stack. Remove it with:
 #   docker compose -p soc-detection-flow down -v
 set -euo pipefail
+umask 077
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 COMPOSE_DIR="$ROOT/infrastructure/docker/full-stack"
-FLOW_DIR=$(mkdir -p "${1:-$ROOT/.detection-flow}" && cd "${1:-$ROOT/.detection-flow}" && pwd)
+FLOW_DIR=${1:-"$ROOT/.detection-flow"}
+mkdir -p -- "$FLOW_DIR"
+# The containers need to read individual bind mounts with different UIDs.
+# Protect all files, including those mounts, behind a private parent directory.
+if [[ -L "$FLOW_DIR" || ! -O "$FLOW_DIR" || $(stat -c '%a' "$FLOW_DIR") != 700 ]]; then
+  echo "Use a dedicated directory owned by the current user with mode 0700." >&2
+  exit 1
+fi
+FLOW_DIR=$(cd -- "$FLOW_DIR" && pwd -P)
+if [[ -L "$FLOW_DIR/flow.env" || -L "$FLOW_DIR/certs" || -L "$FLOW_DIR/internal_users.yml" ]]; then
+  echo "Use a dedicated directory without linked settings or certificates." >&2
+  exit 1
+fi
 INDEXER_IMAGE=wazuh/wazuh-indexer:4.7.5
 IMAGES=(wazuh/wazuh-manager:4.7.5 "$INDEXER_IMAGE" wazuh/wazuh-dashboard:4.7.5)
 
@@ -51,8 +64,12 @@ certs() {
 }
 
 if [ ! -f "$FLOW_DIR/flow.env" ]; then
-  umask 077
-  mkdir -p "$FLOW_DIR/certs"
+  # Never generate keys over a partial or pre-existing set of files.
+  if [[ -e "$FLOW_DIR/certs" || -e "$FLOW_DIR/internal_users.yml" ]]; then
+    echo "Use a dedicated directory for a fresh lab run." >&2
+    exit 1
+  fi
+  mkdir "$FLOW_DIR/certs"
   certs "$FLOW_DIR/certs"
   INDEXER_PASSWORD=$(secret); DASHBOARD_PASSWORD=$(secret); WAZUH_API_PASSWORD=$(secret)
   hash() {
@@ -84,6 +101,12 @@ EOF
 fi
 
 compose() { docker compose -p soc-detection-flow --env-file "$FLOW_DIR/flow.env" -f "$COMPOSE_DIR/docker-compose.yml" "$@"; }
+# Read only the generated field. Never execute a settings file as shell code.
+INDEXER_PASSWORD=$(sed -n 's/^INDEXER_PASSWORD=//p' "$FLOW_DIR/flow.env")
+if [[ ! $INDEXER_PASSWORD =~ ^[a-zA-Z0-9._-]+$ ]]; then
+  echo "Invalid lab credential format" >&2
+  exit 1
+fi
 compose up -d --quiet-pull
 
 wait_for() {
@@ -93,7 +116,7 @@ wait_for() {
     sleep 5
   done
   echo "$what did not become ready" >&2
-  compose logs --tail 80 >&2
+  compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}' >&2
   return 1
 }
 
@@ -103,12 +126,11 @@ manager_ready() {
   [[ $status == *"wazuh-analysisd is running"* ]] \
     && compose exec -T wazuh.manager test -S /var/ossec/queue/sockets/queue
 }
-# shellcheck disable=SC1091
-. "$FLOW_DIR/flow.env"
 # Certificates name the compose hosts, so curl resolves those names to localhost.
 tls() {
-  curl -sf --noproxy "*" --cacert "$FLOW_DIR/certs/root-ca.pem" -u "admin:$INDEXER_PASSWORD" \
-    --resolve wazuh.indexer:9200:127.0.0.1 --resolve wazuh.dashboard:5601:127.0.0.1 "$@"
+  printf 'user = "admin:%s"\n' "$INDEXER_PASSWORD" | \
+    curl -q --config - -sf --max-time 10 --noproxy "*" --cacert "$FLOW_DIR/certs/root-ca.pem" \
+      --resolve wazuh.indexer:9200:127.0.0.1 --resolve wazuh.dashboard:5601:127.0.0.1 "$@"
 }
 indexer_ready() {
   tls "https://wazuh.indexer:9200/_cluster/health?wait_for_status=yellow&timeout=5s"

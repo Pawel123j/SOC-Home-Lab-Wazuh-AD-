@@ -221,6 +221,16 @@ i jednej próbce neutralnej. Oba zdarzenia to syntetyczny Sysmon EID 1
 | kontrolna (administracyjna) | `powershell.exe -NoProfile -EncodedCommand <base64>`; skrypt tylko odczytuje datę, stan usług WinRM/Sysmon64/WazuhSvc i członków grupy Administrators, base64 ma 336 znaków | alert `100212`, level 11 |
 | neutralna | `powershell.exe -NoProfile -Command Get-Date` | brak alertu |
 
+### Private lab settings
+
+By default, the launcher creates a private `.detection-flow` directory. When
+reusing a directory, verify its owner and contents first. It must belong to the
+current user, have mode `0700` and contain no symlinked settings or certificate
+directory. For a fresh isolated run, pass a new private directory to the
+launcher and the same path to `--flow-dir`. Keep it outside shared or tracked
+locations. Trust only the CA from that run and use the DNS names on its
+certificates. Do not publish the directory or raw service logs.
+
 ### Wynik zaobserwowany (7 grudnia 2026, kontenery, bez agenta Windows)
 
 Uruchomienie: `scripts/start_wazuh_full_stack.sh`, potem

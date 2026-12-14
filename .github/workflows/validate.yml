@@ -199,9 +199,9 @@ jobs:
           path: ${{ runner.temp }}/detection-flow.json
           if-no-files-found: ignore
 
-      - name: Logi stosu przy błędzie
+      - name: Service status on failure
         if: failure()
-        run: docker compose -p soc-detection-flow --env-file "$RUNNER_TEMP/flow/flow.env" -f infrastructure/docker/full-stack/docker-compose.yml logs --tail 100 || true
+        run: docker compose -p soc-detection-flow --env-file "$RUNNER_TEMP/flow/flow.env" -f infrastructure/docker/full-stack/docker-compose.yml ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}' || true
 
       - name: Usunięcie stosu
         if: always()
