@@ -259,12 +259,29 @@
   spoza adresowych zakresow WS/managera w krotkim czasie. To heurystyka roli,
   nie segmentacja sieci ani dowod eksfiltracji do internetu.
   Prog: 20 zdarzen w 300 s (5 min).
+
+  Dlaczego posrednia regula 100233: wczesniej 100230 liczyla trafienia
+  wbudowanej 61605 (Sysmon EID 3, level 0). wazuh-analysisd nie zapamietuje
+  zdarzen zakonczonych regula o poziomie 0, wiec licznik nigdy nie rosl
+  i 100230 nie strzelala (scenariusz INC-LAB-001 na managerze 4.7.5).
+  100233 (level 3) to building block: jedno polaczenie poza zakresy WS
+  i managera. PowerShell trafia do 100213 (zdefiniowanej wczesniej), wiec
+  nie wchodzi do tego licznika; jego polaczenia liczy 100299.
   -->
+  <rule id="100233" level="3">
+    <if_sid>61605</if_sid>
+    <field name="win.eventdata.destinationIp" type="pcre2">^(?!192\.168\.20\.|127\.|10\.|169\.254\.|192\.168\.10\.)</field>
+    <description>Outbound connection by $(win.eventdata.image) to $(win.eventdata.destinationIp):$(win.eventdata.destinationPort) outside WS/manager ranges</description>
+    <mitre>
+      <id>T1041</id>
+    </mitre>
+    <group>sysmon,network_outbound,</group>
+  </rule>
+
   <rule id="100230" level="10" frequency="20" timeframe="300">
-    <if_matched_sid>61605</if_matched_sid>
+    <if_matched_sid>100233</if_matched_sid>
     <same_field>win.eventdata.image</same_field>
     <same_field>win.eventdata.destinationIp</same_field>
-    <field name="win.eventdata.destinationIp" type="pcre2">^(?!192\.168\.20\.|127\.|10\.|169\.254\.|192\.168\.10\.)</field>
     <description>Possible data exfiltration: $(win.eventdata.image) made 20+ connections to $(win.eventdata.destinationIp) in 5 min</description>
     <mitre>
       <id>T1041</id>
@@ -294,11 +311,14 @@
   Laczy dwa slabsze sygnaly w jeden silny alert.
   Frequency=2 + if_matched_group=exfil_indicator wymaga 2 zdarzen z tej grupy
   w 600 s od tego samego agenta.
+  Klucz: same_location (agent + kanal EventChannel). Wczesniej
+  same_field agent.name: agent.name nie jest polem dekodera, wiec porownanie
+  nigdy nie wychodzilo i regula nie strzelala (INC-LAB-001, Wazuh 4.7.5).
   -->
   <rule id="100231" level="12" frequency="2" timeframe="600">
     <if_matched_group>exfil_indicator</if_matched_group>
-    <same_field>agent.name</same_field>
-    <description>Suspicious archive creation followed by external connection on $(agent.name): possible data exfiltration</description>
+    <same_location />
+    <description>Suspicious archive creation followed by 20+ external connections on the same host: possible data exfiltration</description>
     <mitre>
       <id>T1041</id>
       <id>T1560.001</id>
@@ -404,12 +424,16 @@
   Regula 100299 = Meta: PowerShell C2 chain.
   Strzela, gdy 3 zdarzenia z grupy 'ps_c2_indicator' (czyli z regul
   100212/100213/100214) wystapia na tym samym agencie w 60 s.
+  Ten sam agent = same_location; same_field agent.name nie dzialal (patrz 100231).
+  Opis nie uzywa $(agent.name): Wazuh 4.7 rozwija w opisie tylko pola
+  dekodera, wiec zostawal pusty tekst "on :". Host jest w polu agent.name alertu.
+  Trzecie zdarzenie daje alert 100299 zamiast swojej reguly skladowej.
   W praktyce ten prog jest osiagany przez beacon stagera Empire/Cobalt.
   -->
   <rule id="100299" level="14" frequency="3" timeframe="60">
     <if_matched_group>ps_c2_indicator</if_matched_group>
-    <same_field>agent.name</same_field>
-    <description>Multi-stage PowerShell C2 detected on $(agent.name): 3+ indicators (encoded / IEX-Download / external conn) within 60s</description>
+    <same_location />
+    <description>Multi-stage PowerShell C2 on one host: 3+ indicators (encoded / IEX-Download / external conn) within 60s</description>
     <mitre>
       <id>T1059.001</id>
       <id>T1071.001</id>
@@ -431,25 +455,25 @@
   w tym samym oknie 30 min. Spojny lancuch trzyma sie jednego systemu:
   Windows brute-force -> Windows recon.
 
-  Klucz korelacji: same_field agent.name (ta sama konwencja co 100299) — oba
-  zdarzenia musza pochodzic z tego samego agenta Wazuha, czyli z tego samego
-  hosta. To pole istnieje w kazdym zdarzeniu Wazuha niezaleznie od kanalu, wiec
-  dziala miedzy 4625 (Security) a Sysmon EID 1 (Operational).
+  Klucz korelacji: same_location — oba zdarzenia musza przyjsc od tego samego
+  agenta Wazuha (lokalizacja "(ws01) ip->EventChannel" jest wspolna dla
+  Security 4625 i Sysmon EID 1). Wczesniej same_field agent.name: to nie jest
+  pole dekodera, wiec regula nigdy nie strzelala (INC-LAB-001, Wazuh 4.7.5).
 
   WYMAGANE: frequency + timeframe dla if_matched_sid (Wazuh wymaga >= 2).
-  Frequency=2: 2+ komendy reconu po wlamaniu = mniejsza szansa na FP
-  (atakujacy zwykle wykonuje wiele komend: whoami, net group, nltest, etc.).
-  Timeframe 1800 s = 30 min.
+  Zmierzone na managerze 4.7.5: frequency=2 oznacza jedno wczesniejsze 100120
+  plus biezace 100250, wiec KAZDE polecenie reconu po brute force na tym
+  samym hoscie daje 100297 (nie dopiero drugie). Timeframe 1800 s = 30 min.
 
-  STATUS: NOT TESTED / REQUIRES LAB — spojnosc lancucha i pole korelacji
-  sprawdzone statycznie (validate_detections.py); faktyczne wystrzelenie wymaga
-  managera Wazuh (patrz HUMAN_ACTION_REQUIRED.md).
+  STATUS: sprawdzona na prawdziwym managerze 4.7.5 scenariuszem INC-LAB-001
+  (scripts/run_incident_scenario.py), w tym kontrola K7: recon na innym hoscie
+  nie daje 100297. Bez agenta Windows i AD.
   -->
   <rule id="100297" level="13" frequency="2" timeframe="1800">
     <if_sid>100250</if_sid>
     <if_matched_sid>100120</if_matched_sid>
-    <same_field>agent.name</same_field>
-    <description>Likely account compromise on $(agent.name): Windows brute force followed by AD recon on the same host</description>
+    <same_location />
+    <description>Likely account compromise: Windows brute force followed by AD recon on the same host</description>
     <mitre>
       <id>T1110.001</id>
       <id>T1087.002</id>

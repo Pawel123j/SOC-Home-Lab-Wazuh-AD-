@@ -34,6 +34,7 @@ CASES = [
     ("10-registry-run.json", "100240", "targetObject", r"HKLM\Software\Example\Setting"),
     ("11-scheduled-task.json", "100241", "commandLine", "schtasks.exe /query"),
     ("12-discovery-whoami.json", "100250", "commandLine", "whoami /user"),
+    ("13-outbound-connection.json", "100233", "destinationIp", "192.168.20.10"),
 ]
 
 

@@ -54,7 +54,8 @@ elif command[0].endswith("python3"):
     for line in sys.stdin.read().splitlines():
         if mode == "drop":
             continue
-        root = ElementTree.fromstring(json.loads(line)["Event"])
+        assert line.startswith("f:"), line[:40]
+        root = ElementTree.fromstring(json.loads(line.split("EventChannel:", 1)[1])["Event"])
         ns = "{{http://schemas.microsoft.com/win/2004/08/events/event}}"
         system, data = {{}}, {{}}
         for el in root.find(ns + "System"):

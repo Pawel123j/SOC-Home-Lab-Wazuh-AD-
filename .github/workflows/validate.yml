@@ -9,8 +9,10 @@ name: Walidacja detekcji
 # Job "wazuh-manager" uruchamia prawdziwy Wazuh manager 4.7.5 z naszymi
 # regułami i podaje fixtures przez dekoder windows_eventchannel, więc
 # sprawdza, że reguła faktycznie strzeli na zdarzeniu, a próbka neutralna nie.
-# Czego ta bramka NIE robi: nie ma agenta Windows, Sysmona, AD, Indexera ani
-# Dashboardu i nie sprawdza reguł korelacyjnych — patrz HUMAN_ACTION_REQUIRED.md.
+# Job "incident-scenario" odtwarza fikcyjny incydent INC-LAB-001 na tym samym
+# managerze i sprawdza reguły korelacyjne oraz kroki kontrolne.
+# Czego ta bramka NIE robi: nie ma agenta Windows, Sysmona ani AD — patrz
+# HUMAN_ACTION_REQUIRED.md.
 # Job "detection-flow" dokłada Indexer i Dashboard: jedno zdarzenie kontrolne
 # musi dojść do API Dashboardu, a próbka neutralna nie może dać alertu.
 
@@ -165,6 +167,43 @@ jobs:
       - name: Usunięcie managera
         if: always()
         run: docker rm -f wazuh-fixtures
+
+  incident-scenario:
+    name: Scenariusz incydentu INC-LAB-001 (korelacje)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Świeży manager: stan korelacji trzyma się w pamięci analysisd do 30 min.
+      - name: Manager Wazuh 4.7.5 z regułami repozytorium
+        run: scripts/start_wazuh_test_manager.sh wazuh-scenario
+
+      # Fikcyjna oś czasu z labu: każdy krok musi dać dokładnie oczekiwane
+      # alerty własne, a kroki kontrolne nie mogą dać alertu korelacyjnego.
+      - name: Odtworzenie zdarzeń w kolejności scenariusza
+        run: >-
+          python3 scripts/run_incident_scenario.py --container wazuh-scenario
+          --output "$RUNNER_TEMP/inc-lab-001.json"
+
+      - name: Dowód przebiegu
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: 7
+          name: incident-scenario-evidence
+          path: ${{ runner.temp }}/inc-lab-001.json
+          if-no-files-found: ignore
+
+      - name: Usunięcie managera
+        if: always()
+        run: docker rm -f wazuh-scenario
 
   detection-flow:
     name: Przebieg manager → Indexer → Dashboard
