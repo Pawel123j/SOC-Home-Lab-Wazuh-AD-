@@ -1,5 +1,20 @@
 # Pozostałe walidacje SOC Home Lab
 
+## Stan na 15 grudnia 2026
+
+Reguły korelacyjne (`100110`, `100111`, `100120`, `100230`, `100231`, `100297`,
+`100299`) są sprawdzane na prawdziwym managerze Wazuh 4.7.5 fikcyjną sekwencją
+[INC-LAB-001](docs/05-incident-scenario.md) (job CI „Scenariusz incydentu",
+lokalnie `scripts/run_incident_scenario.py`), razem z ośmioma krokami
+kontrolnymi. Ten test wykazał, że `100297`, `100299`, `100230` i `100231`
+wcześniej nigdy nie strzelały (`same_field agent.name`, licznik na regule
+o poziomie 0); poprawiono je i dodano regułę pomocniczą `100233`.
+
+Nadal **nie** jest sprawdzone: zbieranie zdarzeń przez agenta Windows i Sysmona,
+prawdziwe AD oraz przebieg tego scenariusza w pełnym labie VM (ścieżka B
+w dokumencie scenariusza). Nie wpisuj wyników ścieżki B bez faktycznego
+przebiegu.
+
 ## Stan na 28 listopada 2026
 
 Walidacja statyczna reguł XML, Sigma, fixtures i dokumentacji przechodzi.

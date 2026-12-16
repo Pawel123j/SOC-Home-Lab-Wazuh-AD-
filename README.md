@@ -20,6 +20,30 @@
 > w wielu jurysdykcjach. Szczegóły i ograniczenia są w
 > [architekturze](docs/01-architecture.md).
 
+## Scenariusz incydentu od startu labu do analizy
+
+[`docs/05-incident-scenario.md`](docs/05-incident-scenario.md) prowadzi przez
+fikcyjny incydent **INC-LAB-001**: brute force SSH i SMB z Kali, rozpoznanie AD,
+stager PowerShell, dostęp do LSASS, trwałość w `Run` i eksfiltrację. Od czystego
+checkoutu, z samym Dockerem i Pythonem 3.11+:
+
+```bash
+scripts/start_wazuh_test_manager.sh wazuh-scenario
+python3 scripts/run_incident_scenario.py --container wazuh-scenario --output /tmp/inc-lab-001.json
+docker rm -f wazuh-scenario
+```
+
+Oczekiwany wynik: `17/17 steps` i kod wyjścia `0`. Dziewięć kroków ataku musi dać
+dokładnie oczekiwane alerty (w tym korelacje `100111`, `100297`, `100299`,
+`100231`), a osiem kroków kontrolnych (poniżej progu, inny adres, inny host)
+nie może dać alertu korelacyjnego. Zdarzenia trafiają tylko do lokalnego
+kontenera; nic nie jest wysyłane do sieci. Przykładowy raport z analizy:
+[`reports/INC-LAB-001-example.md`](reports/INC-LAB-001-example.md).
+
+Ten scenariusz wykazał, że `100297`, `100299`, `100230` i `100231` wcześniej
+**nigdy nie strzelały** na Wazuh 4.7.5 mimo zielonej walidacji statycznej;
+poprawki są opisane w dokumencie.
+
 ## Weryfikacja w CI
 
 Repozytorium zawiera reguły detekcyjne, scenariusze i infrastrukturę jako kod.
@@ -31,6 +55,8 @@ Bramka CI sprawdza ich strukturę, spójność lokalnych łańcuchów i treść 
 | Reguły Sigma | poprawność YAML i pola wymagane przez specyfikację |
 | Zdarzenia testowe | poprawny JSON i struktura, której oczekuje dekoder Wazuha (w tym `Level` + `Keywords`) |
 | Prawdziwy Wazuh manager 4.7.5 | każda reguła jednozdarzeniowa strzela na swojej fiksturze i nie strzela na próbce neutralnej, przez dekoder `windows_eventchannel` |
+| Scenariusz INC-LAB-001 | sekwencja fikcyjnych zdarzeń na prawdziwym managerze: reguły korelacyjne strzelają w krokach ataku i milczą w krokach kontrolnych |
+| Granica labu | skrypty w `attacks/` odrzucają cele spoza adresacji labu (testy w `tests/test_attack_lab_scope.py`) |
 | Dokumentacja | poziomy i MITRE w tabelach oraz bloki XML reguł zgodne z `custom-wazuh-rules.xml` |
 | Ansible / compose | parsowanie YAML, składnia skryptów powłoki, `docker compose config` |
 
@@ -57,14 +83,14 @@ python3 scripts/run_wazuh_fixtures.py --container wazuh-fixtures --transport eve
 ```
 
 **Czego CI nie robi:** nie ma agenta Windows ani Sysmona, więc nie sprawdza
-zbierania zdarzeń z prawdziwego hosta; nie ma AD, Indexera ani Dashboardu i nie
-sprawdza reguł korelacyjnych, które wymagają sekwencji zdarzeń. Szczegóły:
+zbierania zdarzeń z prawdziwego hosta; nie ma AD. Reguły korelacyjne są
+sprawdzane na syntetycznej sekwencji (INC-LAB-001), a nie na ruchu z labu. Szczegóły:
 [`HUMAN_ACTION_REQUIRED.md`](HUMAN_ACTION_REQUIRED.md).
 
 ## Detection catalogue
 
 Ten detection scenarios in [`docs/detections/`](docs/detections/) — one file per
-scenario, covering all 18 custom Wazuh rules. Each documents the attack technique,
+scenario, covering all 19 custom Wazuh rules. Each documents the attack technique,
 log source, detection logic, the rule itself, MITRE mapping, expected alert,
 **false positives and limitations**.
 
@@ -77,9 +103,11 @@ fix, not presented as working.
 > rates from an attack run. The lab uses four VMs and cannot run in CI. What CI
 > does verify on every push: rule syntax, unique IDs, `if_sid` chain integrity,
 > MITRE tag validity, that the alert levels and rule snippets quoted in the
-> documentation match the rule definitions, and that each of the 11 single-event
+> documentation match the rule definitions, that each of the 12 single-event
 > rules fires on its synthetic event — and stays silent on a neutral one — in a
-> real Wazuh 4.7.5 manager, through the Windows EventChannel decoder.
+> real Wazuh 4.7.5 manager, through the Windows EventChannel decoder, and that the
+> correlation rules fire on the synthetic INC-LAB-001 sequence and stay silent on
+> its control steps.
 
 ## Project Purpose
 
@@ -166,6 +194,7 @@ soc-home-lab/
 │   ├── 02-installation.md               Wazuh manager + agent install guide (PL)
 │   ├── 03-attack-scenarios.md           5 scenarios × MITRE ATT&CK
 │   ├── 04-detection-results.md          expected alerts, derived from the rules
+│   ├── 05-incident-scenario.md          INC-LAB-001: lab start → detection → analysis
 │   └── detections/                      10 detection scenarios, one per file
 ├── infrastructure/
 │   ├── vagrant/Vagrantfile              4 VMs orchestrated as code
@@ -177,10 +206,11 @@ soc-home-lab/
 │   ├── 04-suspicious-process.ps1        T1218 — signed binary proxy exec
 │   └── 05-data-exfiltration.py          T1041 — exfil over C2
 ├── detection-rules/
-│   ├── custom-wazuh-rules.xml           18 custom rules with comments
+│   ├── custom-wazuh-rules.xml           19 custom rules with comments
 │   └── sigma-rules/                     4 portable Sigma rules
 └── reports/
-    └── incident-report-template.md      IR write-up template
+    ├── incident-report-template.md      IR write-up template
+    └── INC-LAB-001-example.md           filled report for the fictitious scenario
 ```
 
 ---
@@ -229,7 +259,7 @@ These are the gaps between a home lab and a real production SOC — items I woul
 
 1. **Log retention is fake here.** The lab keeps everything on one indexer node. In production I'd front Wazuh's indexer with hot/warm/cold ILM in OpenSearch and ship to immutable cold storage (e.g. S3 with object lock) for the regulator-mandated retention period (12–24 months depending on jurisdiction).
 2. **No high availability.** A single Wazuh manager is a single point of failure. Production deployment requires a cluster (master + 2 workers minimum) behind a load balancer, and a multi-node indexer cluster with a quorum.
-3. **Detection coverage is shallow.** 18 custom rules is a portfolio piece, not a baseline. The next step is mapping coverage against MITRE ATT&CK using DeTT&CT and tracking which sub-techniques have zero detections.
+3. **Detection coverage is shallow.** 19 custom rules is a portfolio piece, not a baseline. The next step is mapping coverage against MITRE ATT&CK using DeTT&CT and tracking which sub-techniques have zero detections.
 4. **No tuning loop.** In production I'd track every alert by analyst disposition (TP / FP / B-TP) in a ticketing system and feed FP rates back into rule tuning weekly. Rules without an owner get deprecated.
 5. **No SOAR / playbooks.** Manual triage scales to ~50 alerts/day per analyst. Anything above that requires automated enrichment (AbuseIPDB, VT, internal CMDB) and one-click containment — I'd integrate Shuffle or TheHive + Cortex.
 6. **Threat intelligence is missing.** No MISP feed, no automated IoC matching, no STIX/TAXII ingestion. The CDB lists in Wazuh are an okay starting point but they don't replace a real TIP.

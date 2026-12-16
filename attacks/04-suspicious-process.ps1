@@ -29,6 +29,8 @@
 param(
     [switch] $SkipLocal,
     [switch] $SkipRemote,
+    # Granica labu: tylko adres roli Kali (192.168.30.0/24).
+    [ValidatePattern('^192\.168\.30\.(25[0-4]|2[0-4]\d|1\d\d|[1-9]\d?)$')]
     [string] $AttackerHost = "192.168.30.30",
     [int]    $AttackerPort = 8000
 )

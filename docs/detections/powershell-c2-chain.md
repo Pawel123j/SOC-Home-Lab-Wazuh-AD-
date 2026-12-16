@@ -70,8 +70,8 @@ lista do ręcznego utrzymania.
 
 <rule id="100299" level="14" frequency="3" timeframe="60">
   <if_matched_group>ps_c2_indicator</if_matched_group>
-  <same_field>agent.name</same_field>
-  <description>Multi-stage PowerShell C2 detected on $(agent.name): 3+ indicators (encoded / IEX-Download / external conn) within 60s</description>
+  <same_location />
+  <description>Multi-stage PowerShell C2 on one host: 3+ indicators (encoded / IEX-Download / external conn) within 60s</description>
   <mitre>
     <id>T1059.001</id>
     <id>T1071.001</id>
@@ -92,8 +92,12 @@ lista do ręcznego utrzymania.
 
 - `100212` level 11, `100213` level 10, `100214` level 12 — pojedynczo, w miarę
   postępu łańcucha.
-- `100299` level 14 — meta-alert po trzecim wskaźniku w oknie 60 s. To alert,
-  który uzasadnia wybudzenie analityka.
+- `100299` level 14 — meta-alert po trzecim wskaźniku w oknie 60 s na tym samym
+  agencie (`same_location`). Trzecie zdarzenie daje `100299` **zamiast** swojej
+  reguły składowej. To alert, który uzasadnia wybudzenie analityka.
+  Do 15 grudnia 2026 reguła miała `same_field agent.name` i na managerze 4.7.5
+  nigdy nie strzelała; wykazał to scenariusz [INC-LAB-001](../05-incident-scenario.md)
+  (kroki A5 i kontrolny K5).
 
 ## Fałszywe alarmy
 

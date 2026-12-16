@@ -23,11 +23,15 @@ definicji reguł w [`detection-rules/custom-wazuh-rules.xml`](../detection-rules
 > Ten sam workflow (job „Prawdziwy Wazuh manager") uruchamia **Wazuh manager
 > 4.7.5** z tymi regułami i wysyła do niego syntetyczne zdarzenia w formacie
 > agenta Windows (dekoder `windows_eventchannel`, wbudowany łańcuch reguł
-> Sysmon/PowerShell). Każda z 11 reguł jednozdarzeniowych musi wystrzelić na
+> Sysmon/PowerShell). Każda z 12 reguł jednozdarzeniowych musi wystrzelić na
 > swojej fiksturze i nie wystrzelić na próbce neutralnej. To dowód działania
 > reguły na prawdziwym silniku, ale **nie** przebieg ataku: nie ma agenta,
-> Sysmona, AD ani reguł korelacyjnych — patrz
+> Sysmona ani AD — patrz
 > [HUMAN_ACTION_REQUIRED.md](../HUMAN_ACTION_REQUIRED.md).
+>
+> Reguły korelacyjne sprawdza job „Scenariusz incydentu": fikcyjna sekwencja
+> [INC-LAB-001](05-incident-scenario.md) z krokami kontrolnymi, na tym samym
+> managerze 4.7.5.
 
 ---
 
@@ -318,6 +322,7 @@ kolejkę `analysisd`, a nie od agenta. Dlatego alert ma `agent.id` `000`
 | 100220 | `mshta` z adresem URL | | | | |
 | 100221 | `mshta` uruchamia interpreter | | | | |
 | 100230 | Wiele połączeń zewnętrznych | | | | |
+| 100233 | Pojedyncze połączenie poza zakresy wewnętrzne (cegiełka 100230) | | | | |
 | 100231 | Archiwum + ruch wychodzący | | | | |
 | 100232 | Archiwum w katalogu tymczasowym | | | | |
 | 100240 | Utrwalenie w kluczu `Run` | | | | |

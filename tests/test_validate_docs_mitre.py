@@ -45,7 +45,7 @@ def run_on_copy(tmp_path, rules=(), results=()):
 def test_unmodified_copy_passes(tmp_path):
     code, output = run_on_copy(tmp_path)
     assert code == 0, output
-    assert "zgodnych z 18 regułami" in output
+    assert "zgodnych z 19 regułami" in output
 
 
 def test_doc_row_missing_a_technique_fails(tmp_path):

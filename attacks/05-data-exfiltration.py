@@ -32,11 +32,30 @@ Po stronie atakujacego (Kali) — prosty odbiornik:
 
 import argparse
 import hashlib
+import ipaddress
 import os
 import sys
 import time
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
+
+# Granica labu: odbiornik tylko na adresie roli Kali. Inny host (w tym nazwa
+# DNS) konczy skrypt przed odczytem pliku i przed jakimkolwiek polaczeniem.
+LAB_RECEIVER_NET = ipaddress.ip_network("192.168.30.0/24")
+
+
+def lab_target(url: str) -> str:
+    parts = urlsplit(url)
+    try:
+        host = ipaddress.ip_address(parts.hostname or "")
+    except ValueError:
+        host = None
+    if parts.scheme != "http" or host is None or host not in LAB_RECEIVER_NET:
+        raise argparse.ArgumentTypeError(
+            f"{url!r} jest poza labem: dozwolony tylko http:// na adresie z {LAB_RECEIVER_NET}"
+        )
+    return url
 
 try:
     import requests
@@ -177,7 +196,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--target",
         required=True,
-        help="URL odbiornika (np. http://192.168.30.30:8000/upload)",
+        type=lab_target,
+        help="URL odbiornika w labie, tylko 192.168.30.0/24 (np. http://192.168.30.30:8000/upload)",
     )
     p.add_argument(
         "--file",

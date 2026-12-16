@@ -41,6 +41,7 @@ CASES = [
     ("10-registry-run.json", "100240", "targetObject", r"HKLM\Software\Example\Setting"),
     ("11-scheduled-task.json", "100241", "commandLine", "schtasks.exe /query"),
     ("12-discovery-whoami.json", "100250", "commandLine", "whoami /user"),
+    ("13-outbound-connection.json", "100233", "destinationIp", "192.168.20.10"),
 ]
 
 
@@ -71,7 +72,7 @@ INJECT = (
     "import socket, sys\n"
     "s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)\n"
     "for line in sys.stdin.buffer.read().splitlines():\n"
-    "    s.sendto(b'f:EventChannel:' + line, '/var/ossec/queue/sockets/queue')\n"
+    "    s.sendto(line, '/var/ossec/queue/sockets/queue')\n"
 )
 # Computed by the manager from Level/Keywords and the rendered message.
 DERIVED_SYSTEM_FIELDS = {"severityValue", "message"}
@@ -149,13 +150,26 @@ def _record_id(entry):
     return entry.get("data", {}).get("win", {}).get("system", {}).get("eventRecordID")
 
 
-def run_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.0):
+def run_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.0, isolate=False):
     """Send events like a Windows agent; return (alert rule id or None, decoder) per event."""
     return [(alert["rule"]["id"] if alert else None, decoder) for _, alert, decoder
-            in send_eventchannel(container, events, expect_alert, timeout, grace)]
+            in send_eventchannel(container, events, expect_alert, timeout, grace, isolate)]
 
 
-def send_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.0):
+def queue_message(body, agent=None):
+    """Analysisd queue message for an EventChannel event, optionally from a named agent.
+
+    ``agent`` is (id, name, ip). Without it the event is the manager's own;
+    with it analysisd sets agent.* and the location that <same_location />
+    correlates on, as for an event that came from a remote agent.
+    """
+    if agent is None:
+        return f"f:EventChannel:{body}"
+    agent_id, name, ip = agent
+    return f"f:[{agent_id}] ({name}) {ip}->EventChannel:{body}"
+
+
+def send_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.0, isolate=False):
     """Send events like a Windows agent; return (eventRecordID tag, alert or None, decoder).
 
     Each event gets a unique eventRecordID tag, so its archives.json line, its
@@ -164,6 +178,10 @@ def send_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.
     Waits until every event has its archives.json line and every index in
     expect_alert has an alert (or the timeout passes), then ``grace`` seconds
     more for late alerts.
+
+    ``isolate`` sends every event from its own synthetic agent, so correlation
+    rules keyed on <same_location /> (100231, 100297, 100299) cannot combine
+    independent fixtures into one meta-alert.
     """
     if "<logall_json>yes</logall_json>" not in _exec(container, "cat", "/var/ossec/etc/ossec.conf"):
         raise RuntimeError(
@@ -178,7 +196,8 @@ def send_eventchannel(container, events, expect_alert=(), timeout=30.0, grace=1.
         tagged = copy.deepcopy(event)
         tagged["win"]["system"]["eventRecordID"] = tag
         tags.append(tag)
-        lines.append(to_eventchannel(tagged))
+        agent = (f"{900 + index % 100:03d}", f"fixture-{index:03d}", "127.0.0.1") if isolate else None
+        lines.append(queue_message(to_eventchannel(tagged), agent))
     start = {name: _line_count(container, name) for name in (ARCHIVES, ALERTS)}
     _exec(container, MANAGER_PYTHON, "-c", INJECT, stdin="\n".join(lines) + "\n")
     wanted, alert_tags = set(tags), {tags[i] for i in expect_alert}
@@ -238,6 +257,7 @@ def main():
         results = run_eventchannel(
             args.container, [event for *_, event in samples], timeout=args.timeout,
             expect_alert=[i for i, (_, kind, *_) in enumerate(samples) if kind == "positive"],
+            isolate=True,
         )
         details = [{"decoder": decoder} for _, decoder in results]
         actuals = [actual for actual, _ in results]

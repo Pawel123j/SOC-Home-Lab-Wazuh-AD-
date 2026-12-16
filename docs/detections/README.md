@@ -20,13 +20,13 @@ oczekiwany alert, fałszywe alarmy i ograniczenia.
 | [Dostęp do pamięci LSASS (zrzut poświadczeń)](credential-access-lsass.md) | `100210`, `100211` | 13, 14 | `T1003.001`, `T1218.011` |
 | [Łańcuch PowerShell C2 (korelacja trzech wskaźników)](powershell-c2-chain.md) | `100212`, `100213`, `100214`, `100299` | 10, 11, 12, 14 | `T1027`, `T1059.001`, `T1071.001`, `T1105` |
 | [mshta.exe jako proxy wykonania (LOLBAS)](lolbas-mshta.md) | `100220`, `100221` | 12, 13 | `T1059`, `T1218.005` |
-| [Eksfiltracja danych przez HTTP](data-exfiltration-http.md) | `100232`, `100230`, `100231` | 6, 10, 12 | `T1030`, `T1041`, `T1560.001` |
+| [Eksfiltracja danych przez HTTP](data-exfiltration-http.md) | `100233`, `100232`, `100230`, `100231` | 3, 6, 10, 12 | `T1030`, `T1041`, `T1560.001` |
 | [Utrwalenie przez klucz Run w rejestrze](persistence-registry-run.md) | `100240` | 9 | `T1547.001` |
 | [Utrwalenie przez zadanie zaplanowane](persistence-scheduled-task.md) | `100241` | 10 | `T1053.005` |
 | [Polecenia rozpoznania środowiska](discovery-commands.md) | `100250` | 7 | `T1018`, `T1069.002`, `T1087.002` |
 | [Korelacja: włamanie Windows poprzedzające rozpoznanie](account-compromise-correlation.md) | `100297` | 13 | `T1087.002`, `T1110.001` |
 
-Scenariusze pokrywają **18 z 18** reguł własnych.
+Scenariusze pokrywają **19 z 19** reguł własnych.
 
 ## Reguły Sigma
 

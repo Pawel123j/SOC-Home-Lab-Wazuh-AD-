@@ -38,14 +38,14 @@ def run_on_copy(tmp_path, *replacements):
 def test_unmodified_copy_passes(tmp_path):
     code, output = run_on_copy(tmp_path)
     assert code == 0, output
-    assert "18 reguł, 18 unikalnych ID" in output
+    assert "19 reguł, 19 unikalnych ID" in output
 
 
 def test_repeated_rule_id_fails(tmp_path):
     code, output = run_on_copy(tmp_path, ('<rule id="100240"', '<rule id="100241"'))
     assert code == 1
     assert "reguła 100241: zduplikowane id (występuje 2 raz/y)" in output
-    assert "18 reguł, 17 unikalnych ID" in output
+    assert "19 reguł, 18 unikalnych ID" in output
 
 
 @pytest.mark.parametrize("alias", ["0100241", "１００２４１"])

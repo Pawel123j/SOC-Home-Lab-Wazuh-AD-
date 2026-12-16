@@ -1,0 +1,313 @@
+{
+  "id": "INC-LAB-001",
+  "title": "Fikcyjny incydent: brute force z Kali, rozpoznanie AD, PowerShell C2 i eksfiltracja z WS01",
+  "notice": "Wszystkie zdarzenia są syntetyczne. Hosty, konta i adresy należą wyłącznie do labu soclab.local (192.168.0.0/16). Runner wysyła je tylko do lokalnego kontenera managera przez docker exec; nie łączy się z żadnym hostem.",
+  "agents": {
+    "ws01": {
+      "id": "001",
+      "ip": "192.168.20.20"
+    },
+    "dc01": {
+      "id": "002",
+      "ip": "192.168.20.10"
+    },
+    "ws02": {
+      "id": "003",
+      "ip": "192.168.20.21"
+    }
+  },
+  "templates": {
+    "security-4625": {
+      "win": {
+        "system": {
+          "channel": "Security",
+          "eventID": "4625",
+          "providerName": "Microsoft-Windows-Security-Auditing",
+          "providerGuid": "{54849625-5478-4994-A5BA-3E3B0328C30D}",
+          "keywords": "0x8010000000000000",
+          "level": "0",
+          "task": "12544",
+          "opcode": "0",
+          "version": "0"
+        },
+        "eventdata": {
+          "subjectUserSid": "S-1-0-0",
+          "targetUserName": "akowalska",
+          "targetDomainName": "SOCLAB",
+          "status": "0xc000006d",
+          "subStatus": "0xc000006a",
+          "logonType": "3",
+          "logonProcessName": "NtLmSsp",
+          "authenticationPackageName": "NTLM",
+          "workstationName": "KALI",
+          "ipAddress": "192.168.30.30",
+          "ipPort": "0"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "K1",
+      "control": true,
+      "guards": [
+        "100110"
+      ],
+      "at": "2026-11-20T19:55:00Z",
+      "title": "Kontrola: 7 nieudanych logowań SSH z zakresu Kali, poniżej progu 8",
+      "syslog": "sshd[{pid}]: Invalid user test{n} from 192.168.30.40 port {port}",
+      "repeat": 7,
+      "expect": {}
+    },
+    {
+      "id": "K2",
+      "control": true,
+      "guards": [
+        "100110",
+        "100111"
+      ],
+      "at": "2026-11-20T19:56:00Z",
+      "title": "Kontrola: 10 nieudanych logowań SSH spoza zakresu Kali (192.168.20.55)",
+      "syslog": "sshd[{pid}]: Invalid user backup{n} from 192.168.20.55 port {port}",
+      "repeat": 10,
+      "expect": {}
+    },
+    {
+      "id": "K3",
+      "control": true,
+      "guards": [
+        "100111"
+      ],
+      "at": "2026-11-20T19:56:40Z",
+      "title": "Kontrola: udane logowanie SSH z 192.168.20.55 (brak brute force z zakresu Kali)",
+      "syslog": "sshd[{pid}]: Accepted password for vagrant from 192.168.20.55 port {port} ssh2",
+      "expect": {}
+    },
+    {
+      "id": "K4",
+      "control": true,
+      "guards": [
+        "100120"
+      ],
+      "at": "2026-11-20T19:57:00Z",
+      "agent": "ws02",
+      "title": "Kontrola: 9 nieudanych logowań SMB na WS02, poniżej progu 10",
+      "template": "security-4625",
+      "eventdata": {
+        "ipAddress": "192.168.30.41",
+        "targetUserName": "jnowak"
+      },
+      "repeat": 9,
+      "expect": {}
+    },
+    {
+      "id": "K5",
+      "control": true,
+      "guards": [
+        "100299"
+      ],
+      "at": "2026-11-20T19:58:00Z",
+      "agent": "ws02",
+      "title": "Kontrola: dwa wskaźniki PowerShell C2 na WS02, poniżej progu 3",
+      "steps": [
+        {
+          "base": "04-ps-encoded.json"
+        },
+        {
+          "base": "06-ps-iex-download.json"
+        }
+      ],
+      "expect": {
+        "100212": 1,
+        "100214": 1
+      }
+    },
+    {
+      "id": "K6",
+      "control": true,
+      "guards": [
+        "100230"
+      ],
+      "at": "2026-11-20T19:59:00Z",
+      "agent": "ws02",
+      "title": "Kontrola: 19 połączeń 7z.exe do jednego adresu spoza zakresów WS/managera, poniżej progu 20",
+      "base": "05-ps-network.json",
+      "eventdata": {
+        "image": "C:\\Program Files\\7-Zip\\7z.exe",
+        "destinationIp": "192.168.30.31"
+      },
+      "repeat": 19,
+      "expect": {
+        "100233": 19
+      }
+    },
+    {
+      "id": "A1",
+      "at": "2026-11-20T20:01:00Z",
+      "title": "Kali 192.168.30.30 zgaduje hasła SSH do wazuh-srv (8 prób)",
+      "syslog": "sshd[{pid}]: Invalid user admin{n} from 192.168.30.30 port {port}",
+      "repeat": 8,
+      "expect": {
+        "100110": 1
+      }
+    },
+    {
+      "id": "A2",
+      "at": "2026-11-20T20:02:10Z",
+      "title": "Udane logowanie SSH z tego samego adresu Kali",
+      "syslog": "sshd[{pid}]: Accepted password for vagrant from 192.168.30.30 port {port} ssh2",
+      "expect": {
+        "100111": 1
+      }
+    },
+    {
+      "id": "A3",
+      "at": "2026-11-20T20:05:00Z",
+      "agent": "ws01",
+      "title": "Brute force SMB (EID 4625, LogonType 3) z Kali na konto akowalska na WS01",
+      "template": "security-4625",
+      "repeat": 10,
+      "expect": {
+        "100120": 1
+      }
+    },
+    {
+      "id": "K7",
+      "control": true,
+      "guards": [
+        "100297"
+      ],
+      "at": "2026-11-20T20:07:00Z",
+      "agent": "dc01",
+      "title": "Kontrola: rozpoznanie AD na DC01 (inny host niż brute force) nie może dać 100297",
+      "steps": [
+        {
+          "base": "12-discovery-whoami.json"
+        },
+        {
+          "base": "12-discovery-whoami.json",
+          "eventdata": {
+            "image": "C:\\Windows\\System32\\net.exe",
+            "commandLine": "net group \"Domain Admins\" /domain"
+          }
+        }
+      ],
+      "expect": {
+        "100250": 2
+      }
+    },
+    {
+      "id": "A4",
+      "at": "2026-11-20T20:08:00Z",
+      "agent": "ws01",
+      "title": "Rozpoznanie AD na WS01 po brute force: whoami /groups, net group \"Domain Admins\" (każde polecenie daje 100297)",
+      "steps": [
+        {
+          "base": "12-discovery-whoami.json",
+          "eventdata": {
+            "user": "SOCLAB\\akowalska"
+          }
+        },
+        {
+          "base": "12-discovery-whoami.json",
+          "eventdata": {
+            "user": "SOCLAB\\akowalska",
+            "image": "C:\\Windows\\System32\\net.exe",
+            "commandLine": "net group \"Domain Admins\" /domain"
+          }
+        }
+      ],
+      "expect": {
+        "100297": 2
+      }
+    },
+    {
+      "id": "K8",
+      "control": true,
+      "guards": [
+        "100231"
+      ],
+      "at": "2026-11-20T20:10:00Z",
+      "agent": "dc01",
+      "title": "Kontrola: 20 połączeń curl.exe z DC01 bez archiwum na tym hoście daje 100230, ale nie 100231",
+      "base": "05-ps-network.json",
+      "eventdata": {
+        "image": "C:\\Windows\\System32\\curl.exe",
+        "destinationIp": "192.168.30.31",
+        "sourceIp": "192.168.20.10"
+      },
+      "repeat": 20,
+      "expect": {
+        "100233": 19,
+        "100230": 1
+      }
+    },
+    {
+      "id": "A5",
+      "at": "2026-11-20T20:12:00Z",
+      "agent": "ws01",
+      "title": "Stager PowerShell: -EncodedCommand, IEX + DownloadString, połączenie do Kali:8080",
+      "steps": [
+        {
+          "base": "04-ps-encoded.json"
+        },
+        {
+          "base": "06-ps-iex-download.json"
+        },
+        {
+          "base": "05-ps-network.json"
+        }
+      ],
+      "expect": {
+        "100212": 1,
+        "100214": 1,
+        "100299": 1
+      }
+    },
+    {
+      "id": "A6",
+      "at": "2026-11-20T20:15:00Z",
+      "agent": "ws01",
+      "title": "Dostęp do pamięci lsass.exe z maską 0x1410",
+      "base": "02-lsass-access.json",
+      "expect": {
+        "100210": 1
+      }
+    },
+    {
+      "id": "A7",
+      "at": "2026-11-20T20:17:00Z",
+      "agent": "ws01",
+      "title": "Trwałość: wartość Updater w kluczu Run",
+      "base": "10-registry-run.json",
+      "expect": {
+        "100240": 1
+      }
+    },
+    {
+      "id": "A8",
+      "at": "2026-11-20T20:20:00Z",
+      "agent": "ws01",
+      "title": "Archiwum C:\\Windows\\Temp\\loot.zip tworzone przez 7z.exe",
+      "base": "09-archive-temp.json",
+      "expect": {
+        "100232": 1
+      }
+    },
+    {
+      "id": "A9",
+      "at": "2026-11-20T20:21:00Z",
+      "agent": "ws01",
+      "title": "20 połączeń 7z.exe do Kali 192.168.30.30:8080; 20. połączenie spełnia 100230, a razem z archiwum z A8 daje 100231",
+      "base": "05-ps-network.json",
+      "eventdata": {
+        "image": "C:\\Program Files\\7-Zip\\7z.exe"
+      },
+      "repeat": 20,
+      "expect": {
+        "100233": 19,
+        "100231": 1
+      }
+    }
+  ]
+}
